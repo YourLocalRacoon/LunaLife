@@ -44,6 +44,7 @@ let auth=null;
 let db=null;
 let firebaseFns=null;
 let user=null;
+let firebaseSetupError='';
 
 function save(){
   localStorage.setItem('lunalife-data',JSON.stringify(data));
@@ -509,7 +510,7 @@ function authMarkup(){
          <button class="btn ghost" data-action="signin">Sign in</button>
          <button class="btn ghost" data-action="google">Google</button>
        </div>
-       <p class="fine" id="auth-message">Cloud sync is not configured yet. Add Firebase settings to enable sign-in.</p>`;
+       <p class="fine" id="auth-message">${firebaseSetupError ? 'Firebase connection error: '+esc(firebaseSetupError) : 'Connecting to Firebase…'}</p>`;
 }
 
 /* RENDER */
@@ -875,7 +876,11 @@ function action(a){
 /* FIREBASE */
 
 async function setupFirebase(){
-  if(!firebaseConfig.configured)return;
+  if(!firebaseConfig.configured){
+    firebaseSetupError='Firebase is not marked as configured in firebase-config.js.';
+    syncLabel('Sync setup needed');
+    return;
+  }
 
   try{
     const appmod=await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js');
@@ -893,35 +898,62 @@ async function setupFirebase(){
 
       if(u){
         syncLabel('Connecting…');
-        await cloudLoad();
-        syncLabel('Synced');
+
+        try{
+          await cloudLoad();
+          syncLabel('Synced');
+        }catch(e){
+          console.error('LunaLife cloud load error:',e);
+          syncLabel('Sync issue');
+          firebaseSetupError='Signed in, but cloud data could not be loaded: '+(e.message||e);
+        }
       }else{
         syncLabel('On this device');
       }
 
       render();
     });
+
+    firebaseSetupError='';
+    render();
+
   }catch(e){
-    console.error(e);
+    console.error('LunaLife Firebase initialization error:',e);
+    firebaseSetupError=e.message||String(e);
     syncLabel('Sync setup needed');
+    render();
   }
 }
 
 async function authAction(a){
   if(!firebaseFns||!auth){
-    $('#auth-message').textContent='Cloud sync is not configured. Follow the Firebase setup guide in README.md.';
+    const message=$('#auth-message');
+    if(message){
+      message.textContent='Firebase is not ready. '+(firebaseSetupError||'The connection is still initializing. Reload the page and try again.');
+    }
     return;
   }
 
   try{
-    let email=$('#auth-email').value;
-    let password=$('#auth-password').value;
+    const email=$('#auth-email')?.value?.trim();
+    const password=$('#auth-password')?.value;
 
-    if(a==='signup')await firebaseFns.createUserWithEmailAndPassword(auth,email,password);
-    if(a==='signin')await firebaseFns.signInWithEmailAndPassword(auth,email,password);
-    if(a==='google')await firebaseFns.signInWithPopup(auth,new firebaseFns.GoogleAuthProvider());
+    if(a==='signup'){
+      await firebaseFns.createUserWithEmailAndPassword(auth,email,password);
+    }
+
+    if(a==='signin'){
+      await firebaseFns.signInWithEmailAndPassword(auth,email,password);
+    }
+
+    if(a==='google'){
+      await firebaseFns.signInWithPopup(auth,new firebaseFns.GoogleAuthProvider());
+    }
+
   }catch(e){
-    $('#auth-message').textContent=e.message;
+    console.error('LunaLife authentication error:',e);
+    const message=$('#auth-message');
+    if(message)message.textContent=e.message||String(e);
   }
 }
 
