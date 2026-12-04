@@ -1,14 +1,11 @@
-
-
-
-const CACHE = 'lunalife-v8';
- const BASE = new URL('./', self.location.href);
+const CACHE = 'lunalife-v9';
+const BASE = new URL('./', self.location.href);
 
 const CORE = [
   'index.html',
   'styles.css',
   'app.js',
-  'firebase-config.js',
+  'firebase-config.js?v=9',
   'manifest.webmanifest',
   'apple-touch-icon.png',
   'icon-192.png',
@@ -39,11 +36,11 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
-
   if (url.origin !== self.location.origin) return;
 
   const isAppFile =
     url.pathname.endsWith('/app.js') ||
+    url.pathname.endsWith('/firebase-config.js') ||
     url.pathname.endsWith('/index.html') ||
     event.request.mode === 'navigate';
 
