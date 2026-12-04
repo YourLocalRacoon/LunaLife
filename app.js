@@ -1,4 +1,5 @@
 
+
 import { firebaseConfig } from './firebase-config.js';
 
 const $ = s => document.querySelector(s);
@@ -51,7 +52,10 @@ function save(){
   render();
 
   if(user&&db){
-    cloudSave().catch(e=>syncLabel('Sync issue · saved here'));
+    cloudSave().catch(e=>{
+      console.error('LunaLife cloud save error:',e);
+      syncLabel('Sync issue · saved here');
+    });
   }
 }
 
@@ -469,9 +473,9 @@ function settings(){
       <h2 class="section-title">Account & cloud sync</h2>
       <div id="auth-area">${authMarkup()}</div>
       <div class="notice" style="margin-top:15px">
-        Cloud sync needs your own Firebase project and configuration.
-        Until then, LunaLife saves entries privately in this browser on this device.
-        Export a backup before changing devices.
+        ${user
+          ? 'Your account is connected. LunaLife will sync your planner data to your account.'
+          : 'Sign in or create an account to connect your planner across devices. Your existing entries remain saved on this device until you sign in.'}
       </div>
     </div>
     <div class="card">
@@ -722,8 +726,6 @@ document.addEventListener('click',e=>{
   const moreButton=e.target.closest('#mobile-more-button');
   const menu=$('#mobile-more-menu');
 
-  // The More button only opens or closes the menu.
-  // It never navigates directly to the Wellness page.
   if(moreButton){
     e.preventDefault();
     e.stopPropagation();
@@ -737,7 +739,6 @@ document.addEventListener('click',e=>{
     return;
   }
 
-  // Handle a destination selected from the More menu.
   const menuItem=e.target.closest('#mobile-more-menu button[data-page]');
 
   if(menuItem){
@@ -753,7 +754,6 @@ document.addEventListener('click',e=>{
     return;
   }
 
-  // Handle the regular desktop and mobile navigation buttons.
   const nav=e.target.closest('#nav button[data-page], #mobile-nav button[data-page]');
 
   if(nav){
@@ -769,7 +769,6 @@ document.addEventListener('click',e=>{
     return;
   }
 
-  // Close the menu if the user taps somewhere outside it.
   if(menu&&!menu.hidden&&!e.target.closest('#mobile-more-menu')){
     menu.hidden=true;
     $('#mobile-more-button')?.setAttribute('aria-expanded','false');
@@ -865,10 +864,11 @@ function action(a){
   }
 
   if(a==='signout'){
-    firebaseFns.signOut(auth).then(()=>{
-      user=null;
-      syncLabel('On this device');
-      render();
+    if(!firebaseFns||!auth)return;
+
+    firebaseFns.signOut(auth).catch(e=>{
+      console.error('LunaLife sign-out error:',e);
+      alert('Sign out failed: '+(e.code||e.message||e));
     });
   }
 }
@@ -879,6 +879,7 @@ async function setupFirebase(){
   if(!firebaseConfig.configured){
     firebaseSetupError='Firebase is not marked as configured in firebase-config.js.';
     syncLabel('Sync setup needed');
+    render();
     return;
   }
 
@@ -893,6 +894,9 @@ async function setupFirebase(){
     auth=au.getAuth(app);
     db=fs.getFirestore(app);
 
+    // Keep the user's login active across browser restarts.
+    await au.setPersistence(auth,au.browserLocalPersistence);
+
     au.onAuthStateChanged(auth,async u=>{
       user=u;
 
@@ -905,7 +909,7 @@ async function setupFirebase(){
         }catch(e){
           console.error('LunaLife cloud load error:',e);
           syncLabel('Sync issue');
-          firebaseSetupError='Signed in, but cloud data could not be loaded: '+(e.message||e);
+          firebaseSetupError='Signed in, but cloud data could not be loaded: '+(e.code||e.message||e);
         }
       }else{
         syncLabel('On this device');
@@ -919,7 +923,7 @@ async function setupFirebase(){
 
   }catch(e){
     console.error('LunaLife Firebase initialization error:',e);
-    firebaseSetupError=e.message||String(e);
+    firebaseSetupError=(e.code ? e.code+': ' : '')+(e.message||String(e));
     syncLabel('Sync setup needed');
     render();
   }
@@ -934,9 +938,30 @@ async function authAction(a){
     return;
   }
 
+  const message=$('#auth-message');
+
   try{
     const email=$('#auth-email')?.value?.trim();
     const password=$('#auth-password')?.value;
+
+    if(a!=='google'){
+      if(!email||!password){
+        if(message)message.textContent='Enter your email address and password first.';
+        return;
+      }
+
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+        if(message)message.textContent='Enter a valid email address.';
+        return;
+      }
+
+      if(a==='signup'&&password.length<6){
+        if(message)message.textContent='Your password must be at least 6 characters.';
+        return;
+      }
+    }
+
+    if(message)message.textContent='Connecting to Firebase…';
 
     if(a==='signup'){
       await firebaseFns.createUserWithEmailAndPassword(auth,email,password);
@@ -950,10 +975,17 @@ async function authAction(a){
       await firebaseFns.signInWithPopup(auth,new firebaseFns.GoogleAuthProvider());
     }
 
+    if(message)message.textContent='Account connected successfully.';
+
   }catch(e){
     console.error('LunaLife authentication error:',e);
-    const message=$('#auth-message');
-    if(message)message.textContent=e.message||String(e);
+
+    const errorCode=e.code||'unknown-error';
+    const errorMessage=e.message||String(e);
+
+    if(message){
+      message.textContent=errorCode+': '+errorMessage;
+    }
   }
 }
 
