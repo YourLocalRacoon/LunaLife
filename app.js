@@ -1,6 +1,4 @@
 
-
-
 import { firebaseConfig } from './firebase-config.js';
 
 const $ = s => document.querySelector(s);
@@ -64,6 +62,14 @@ let data = (() => {
     return fresh();
   }
 })();
+
+function ensureSortableIds(){
+  ['events','tasks','shopping','habits','goals','notes','expenses','journal'].forEach(list=>{
+    if(!Array.isArray(data[list]))data[list]=[];
+    data[list].forEach(item=>{if(!item.id)item.id=uid();});
+  });
+}
+ensureSortableIds();
 
 let page='home';
 let deferredInstall=null;
@@ -142,6 +148,10 @@ function entry(icon,title,detail,meta=''){
   </div>`;
 }
 
+function sortable(list,item,content,group=''){
+  return `<div class="sortable-item" data-sort-list="${list}" data-sort-id="${esc(item.id)}" data-sort-group="${esc(group)}"><span class="drag-grip" title="Press and hold to move" aria-label="Press and hold to move">⠿</span><div class="sortable-content">${content}</div></div>`;
+}
+
 /* TODAY */
 
 function home(){
@@ -190,13 +200,13 @@ function home(){
   <div class="grid two-col">
     ${card('Today’s schedule',
       events.length
-        ? events.map(x=>`<div class="dayline">
+        ? events.map(x=>sortable('events',x,`<div class="dayline">
             <div class="daytime">${esc(x.time||'Anytime')}</div>
             <div class="dayevent">
               <b>${esc(x.title)}</b>
               <small class="muted">${esc(x.category||'Personal')} ${x.notes?'· '+esc(x.notes):''}</small>
             </div>
-          </div>`).join('')
+          </div>`,x.occurrenceDate)).join('')
         : empty('Your day is open sky. Add an event when you need one.')
     )}
     <div class="grid" style="gap:16px">
@@ -222,7 +232,6 @@ function home(){
 /* SCHEDULE */
 
 function schedule(){
-  // Show dated events and daily repeats across the next 30 days.
   const occurrences=[];
 
   for(let offset=0;offset<30;offset++){
@@ -233,8 +242,10 @@ function schedule(){
     });
   }
 
+  const eventOrder=new Map(data.events.map((event,index)=>[event.id,index]));
   occurrences.sort((a,b)=>
-    (a.occurrenceDate+(a.time||'')).localeCompare(b.occurrenceDate+(b.time||''))
+    a.occurrenceDate.localeCompare(b.occurrenceDate)||
+    (eventOrder.get(a.id)??0)-(eventOrder.get(b.id)??0)
   );
 
   return head(
@@ -245,12 +256,12 @@ function schedule(){
   )+
   card('Upcoming plans · next 30 days',
     occurrences.length
-      ? occurrences.map(x=>entry(
+      ? occurrences.map(x=>sortable('events',x,entry(
           '▦',
           x.title,
           `${pretty(x.occurrenceDate)} · ${x.time||'Anytime'} · ${x.category||'Personal'}${x.repeatDaily?' · Repeats daily':''}`,
           x.occurrenceDate===today()?'Today':''
-        )).join('')
+        ),x.occurrenceDate)).join('')
       : empty()
   );
 }
@@ -388,19 +399,19 @@ function habits(){
   `<div class="grid two-col">
     ${card('Your habits',
       data.habits.length
-        ? data.habits.map(h=>`<div class="list-row">
+        ? data.habits.map(h=>sortable('habits',h,`<div class="list-row">
             <input type="checkbox" data-habit="${h.id}" ${h.done===today()?'checked':''}>
             <div class="grow">
               <b>${esc(h.name)}</b>
               <div class="muted" style="font-size:10px">${esc(h.frequency||'Daily')}</div>
             </div>
             <span class="tag">${h.done===today()?'Done today':'In progress'}</span>
-          </div>`).join('')
+          </div>`)).join('')
         : empty()
     )}
     ${card('Goals',
       data.goals.length
-        ? data.goals.map(g=>entry('✦',g.name,g.target||'A goal worth growing toward',g.due||'')).join('')
+        ? data.goals.map(g=>sortable('goals',g,entry('✦',g.name,g.target||'A goal worth growing toward',g.due||''))).join('')
         : empty('Add a goal you are excited about.')
     )}
   </div>`;
@@ -420,32 +431,32 @@ function lists(){
       data.tasks.length
         ? data.tasks.map(t=>{
             const checked=taskDoneOn(t,today());
-            return `<div class="list-row">
+            return sortable('tasks',t,`<div class="list-row">
               <input type="checkbox" data-task="${t.id}" data-task-date="${today()}" ${checked?'checked':''}>
               <div class="grow">
                 <b style="${checked?'text-decoration:line-through;opacity:.55':''}">${esc(t.title)}</b>
                 <div class="muted" style="font-size:10px">${esc(t.date||'No date')}${t.repeatDaily?' · Every day':''}</div>
               </div>
-            </div>`;
+            </div>`);
           }).join('')
         : empty()
     )}
     ${card('Notes',
       data.notes.length
-        ? data.notes.slice().reverse().map(n=>entry('✎',n.title,n.body,n.date)).join('')
+        ? data.notes.map(n=>sortable('notes',n,entry('✎',n.title,n.body,n.date))).join('')
         : empty()
     )}
     ${card('Shopping list',
       data.shopping.length
-        ? data.shopping.map(x=>`<div class="list-row">
+        ? data.shopping.map(x=>sortable('shopping',x,`<div class="list-row">
             <input type="checkbox" data-shop="${x.id}" ${x.done?'checked':''}>
             <div class="grow">${esc(x.name)}</div>
-          </div>`).join('')
+          </div>`)).join('')
         : empty()
     )}
     ${card('Spending log',
       data.expenses.length
-        ? data.expenses.slice().reverse().map(x=>entry('◇',x.name,x.category,x.amount?`$${x.amount}`:'')).join('')
+        ? data.expenses.map(x=>sortable('expenses',x,entry('◇',x.name,x.category,x.amount?`$${x.amount}`:''))).join('')
         : empty()
     )}
   </div>
@@ -459,9 +470,7 @@ function lists(){
 /* JOURNAL */
 
 function journal(){
-  const entries=[...(data.journal||[])].sort((a,b)=>
-    (b.date||'').localeCompare(a.date||'')
-  );
+  const entries=[...(data.journal||[])];
 
   const prompts=[
     'What felt meaningful today?',
@@ -497,12 +506,12 @@ function journal(){
   <div style="margin-top:18px">
     ${card('Past entries',
       entries.length
-        ? entries.map(j=>`<article class="journal-entry" style="padding:14px 0;border-bottom:1px solid var(--line)">
+        ? entries.map(j=>sortable('journal',j,`<article class="journal-entry" style="padding:14px 0;border-bottom:1px solid var(--line)">
             <div class="eyebrow">${esc(j.date?pretty(j.date):'Undated entry')}</div>
             <h3 style="margin:6px 0">${esc(j.title||'Untitled entry')}</h3>
             <div class="muted" style="font-size:12px;margin-bottom:9px">${esc(j.mood||'Mood not added')}${j.prompt?' · '+esc(j.prompt):''}</div>
             <div style="white-space:pre-wrap;line-height:1.65">${esc(j.body||'')}</div>
-          </article>`).join('')
+          </article>`)).join('')
         : empty('Your journal is a blank page. Add an entry whenever you feel ready.')
     )}
   </div>`;
@@ -843,6 +852,100 @@ document.addEventListener('click',e=>{
   if(act)action(act);
 });
 
+/* PRESS-AND-HOLD REORDERING */
+
+let sortHoldTimer=null;
+let sortPointerId=null;
+let sortStartX=0;
+let sortStartY=0;
+let sortDragging=null;
+let sortDropTarget=null;
+let sortDropAfter=false;
+
+function clearSortDrag(){
+  if(sortHoldTimer){clearTimeout(sortHoldTimer);sortHoldTimer=null;}
+  document.querySelectorAll('.sortable-item').forEach(el=>el.classList.remove('dragging','drop-before','drop-after'));
+  sortDragging=null;
+  sortDropTarget=null;
+  sortPointerId=null;
+}
+
+document.addEventListener('pointerdown',e=>{
+  const grip=e.target.closest('.drag-grip');
+  if(!grip||e.button!==0)return;
+  const item=grip.closest('.sortable-item');
+  if(!item)return;
+
+  sortPointerId=e.pointerId;
+  sortStartX=e.clientX;
+  sortStartY=e.clientY;
+
+  sortHoldTimer=setTimeout(()=>{
+    sortDragging=item;
+    item.classList.add('dragging');
+  },450);
+});
+
+document.addEventListener('pointermove',e=>{
+  if(sortPointerId!==e.pointerId)return;
+
+  if(!sortDragging){
+    if(Math.hypot(e.clientX-sortStartX,e.clientY-sortStartY)>10){
+      if(sortHoldTimer){clearTimeout(sortHoldTimer);sortHoldTimer=null;}
+      sortPointerId=null;
+    }
+    return;
+  }
+
+  e.preventDefault();
+
+  document.querySelectorAll('.sortable-item').forEach(el=>el.classList.remove('drop-before','drop-after'));
+
+  const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.sortable-item');
+
+  if(!target||target===sortDragging||target.dataset.sortList!==sortDragging.dataset.sortList||target.dataset.sortGroup!==sortDragging.dataset.sortGroup){
+    sortDropTarget=null;
+    return;
+  }
+
+  sortDropTarget=target;
+  const rect=target.getBoundingClientRect();
+  sortDropAfter=e.clientY>rect.top+rect.height/2;
+  target.classList.add(sortDropAfter?'drop-after':'drop-before');
+},{passive:false});
+
+function finishSortDrag(e){
+  if(sortPointerId!==null&&e.pointerId!==sortPointerId)return;
+
+  if(sortDragging&&sortDropTarget){
+    const listName=sortDragging.dataset.sortList;
+    const fromId=sortDragging.dataset.sortId;
+    const toId=sortDropTarget.dataset.sortId;
+    const arr=data[listName];
+
+    const from=arr.findIndex(x=>String(x.id)===fromId);
+    let to=arr.findIndex(x=>String(x.id)===toId);
+
+    if(from>=0&&to>=0){
+      const [moved]=arr.splice(from,1);
+
+      if(from<to)to--;
+      if(sortDropAfter)to++;
+
+      arr.splice(Math.max(0,Math.min(to,arr.length)),0,moved);
+
+      clearSortDrag();
+      save();
+      return;
+    }
+  }
+
+  clearSortDrag();
+}
+
+document.addEventListener('pointerup',finishSortDrag);
+document.addEventListener('pointercancel',clearSortDrag);
+
 /* CHECKBOXES */
 
 document.addEventListener('change',e=>{
@@ -866,7 +969,6 @@ document.addEventListener('change',e=>{
           t.doneDates=t.doneDates.filter(d=>d!==date);
         }
       }else{
-        // Keep older non-repeating tasks compatible with their original done flag.
         t.done=e.target.checked;
       }
     }
@@ -922,6 +1024,7 @@ function action(a){
     r.onload=()=>{
       try{
         data={...fresh(),...JSON.parse(r.result)};
+        ensureSortableIds();
         save();
         alert('Backup restored.');
       }catch{
@@ -967,7 +1070,6 @@ async function setupFirebase(){
     auth=au.getAuth(app);
     db=fs.getFirestore(app);
 
-    // Keep the user's login active across browser restarts.
     await au.setPersistence(auth,au.browserLocalPersistence);
 
     au.onAuthStateChanged(auth,async u=>{
@@ -1083,6 +1185,7 @@ async function cloudLoad(){
   if(snap.exists()){
     const remote=snap.data().data||{};
     data={...fresh(),...remote};
+    ensureSortableIds();
     localStorage.setItem('lunalife-data',JSON.stringify(data));
   }
 }
