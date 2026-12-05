@@ -1,11 +1,37 @@
 
 
+
 import { firebaseConfig } from './firebase-config.js';
 
 const $ = s => document.querySelector(s);
 const today = () => new Date().toISOString().slice(0,10);
 const pretty = d => new Date(d+'T12:00:00').toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
 const uid = () => crypto.randomUUID ? crypto.randomUUID() : String(Date.now()+Math.random());
+
+// Date helpers for daily repeating events and tasks.
+const shiftDate = (date,days) => {
+  const d=new Date(date+'T12:00:00');
+  d.setDate(d.getDate()+days);
+  return d.toISOString().slice(0,10);
+};
+
+const taskDoneOn = (task,date) => task.repeatDaily
+  ? (Array.isArray(task.doneDates)?task.doneDates:[]).includes(date)
+  : !!task.done;
+
+const tasksForDate = date => data.tasks.filter(task =>
+  task.repeatDaily
+    ? (task.date||today())<=date
+    : task.date===date
+);
+
+const eventsForDate = date => data.events
+  .filter(event =>
+    event.repeatDaily
+      ? (event.date||today())<=date
+      : event.date===date
+  )
+  .map(event=>({...event,occurrenceDate:date}));
 
 const fresh = () => ({
   events:[],
@@ -121,9 +147,10 @@ function entry(icon,title,detail,meta=''){
 function home(){
   const cals=sum(data.foods,'calories');
   const water=data.water||0;
-  const tasks=data.tasks.filter(x=>x.date===today()&&x.done).length;
-  const allTasks=data.tasks.filter(x=>x.date===today()).length;
-  const events=data.events.filter(x=>x.date===today()).sort((a,b)=>a.time.localeCompare(b.time));
+  const todaysTasks=tasksForDate(today());
+  const tasks=todaysTasks.filter(x=>taskDoneOn(x,today())).length;
+  const allTasks=todaysTasks.length;
+  const events=eventsForDate(today()).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
   const foods=data.foods.filter(x=>x.date===today());
   const mood=data.moods.filter(x=>x.date===today()).at(-1);
 
@@ -195,7 +222,20 @@ function home(){
 /* SCHEDULE */
 
 function schedule(){
-  let ev=[...data.events].sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+  // Show dated events and daily repeats across the next 30 days.
+  const occurrences=[];
+
+  for(let offset=0;offset<30;offset++){
+    const date=shiftDate(today(),offset);
+
+    eventsForDate(date).forEach(event=>{
+      occurrences.push({...event,occurrenceDate:date});
+    });
+  }
+
+  occurrences.sort((a,b)=>
+    (a.occurrenceDate+(a.time||'')).localeCompare(b.occurrenceDate+(b.time||''))
+  );
 
   return head(
     'YOUR TIME, YOUR WAY',
@@ -203,9 +243,14 @@ function schedule(){
     'A soft landing place for plans, appointments and everyday things.',
     addBtn('event','＋ Add event')
   )+
-  card('Upcoming plans',
-    ev.length
-      ? ev.map(x=>entry('▦',x.title,`${pretty(x.date)} · ${x.time||'Anytime'} · ${x.category||'Personal'}`,x.date===today()?'Today':'')).join('')
+  card('Upcoming plans · next 30 days',
+    occurrences.length
+      ? occurrences.map(x=>entry(
+          '▦',
+          x.title,
+          `${pretty(x.occurrenceDate)} · ${x.time||'Anytime'} · ${x.category||'Personal'}${x.repeatDaily?' · Repeats daily':''}`,
+          x.occurrenceDate===today()?'Today':''
+        )).join('')
       : empty()
   );
 }
@@ -373,13 +418,16 @@ function lists(){
   `<div class="grid two-col">
     ${card('To-do list',
       data.tasks.length
-        ? data.tasks.map(t=>`<div class="list-row">
-            <input type="checkbox" data-task="${t.id}" ${t.done?'checked':''}>
-            <div class="grow">
-              <b style="${t.done?'text-decoration:line-through;opacity:.55':''}">${esc(t.title)}</b>
-              <div class="muted" style="font-size:10px">${esc(t.date||'No date')}</div>
-            </div>
-          </div>`).join('')
+        ? data.tasks.map(t=>{
+            const checked=taskDoneOn(t,today());
+            return `<div class="list-row">
+              <input type="checkbox" data-task="${t.id}" data-task-date="${today()}" ${checked?'checked':''}>
+              <div class="grow">
+                <b style="${checked?'text-decoration:line-through;opacity:.55':''}">${esc(t.title)}</b>
+                <div class="muted" style="font-size:10px">${esc(t.date||'No date')}${t.repeatDaily?' · Every day':''}</div>
+              </div>
+            </div>`;
+          }).join('')
         : empty()
     )}
     ${card('Notes',
@@ -579,7 +627,8 @@ const fields={
     ['date','Date','date',1],
     ['time','Time','time'],
     ['category','Category','select',['Personal','Work','School','Appointment','Family','Other']],
-    ['notes','Notes','textarea']
+    ['notes','Notes','textarea'],
+    ['repeatDaily','Repeat every day','checkbox']
   ],
   food:[
     ['name','Food or drink','text',1],
@@ -630,7 +679,8 @@ const fields={
   ],
   task:[
     ['title','Task','text',1],
-    ['date','Due date','date']
+    ['date','Start date','date'],
+    ['repeatDaily','Repeat every day','checkbox']
   ],
   shopping:[
     ['name','Shopping item','text',1]
@@ -671,9 +721,13 @@ function showModal(type){
       ? `<select name="${key}">${opts.map(o=>`<option>${esc(o)}</option>`).join('')}</select>`
       : kind==='textarea'
         ? `<textarea name="${key}" placeholder="${esc(label)}"></textarea>`
-        : `<input name="${key}" type="${kind}" ${opts===1?'required':''} ${kind==='date'&&key==='date'?'value="'+today()+'"':''} ${kind==='date'&&key==='start'?'value="'+today()+'"':''}>`;
+        : kind==='checkbox'
+          ? `<label class="checkbox-field"><input name="${key}" type="checkbox" value="true"> ${esc(label)}</label>`
+          : `<input name="${key}" type="${kind}" ${opts===1?'required':''} ${kind==='date'&&key==='date'?'value="'+today()+'"':''} ${kind==='date'&&key==='start'?'value="'+today()+'"':''}>`;
 
-    return `<div class="field"><label>${esc(label)}</label>${html}</div>`;
+    return kind==='checkbox'
+      ? `<div class="field">${html}</div>`
+      : `<div class="field"><label>${esc(label)}</label>${html}</div>`;
   }).join('');
 
   $('#modal').showModal();
@@ -688,6 +742,9 @@ $('#modal-form').addEventListener('submit',e=>{
 
   if(!obj.date)obj.date=today();
   if(!obj.time&&modalType==='event')obj.time='';
+  if(modalType==='event'||modalType==='task'){
+    obj.repeatDaily=obj.repeatDaily==='true';
+  }
   if(modalType==='cycle'&&!obj.length)obj.length=data.settings.periodLength;
 
   ['calories','protein','carbs','fat','length','minutes','hours','amount'].forEach(k=>{
@@ -699,7 +756,7 @@ $('#modal-form').addEventListener('submit',e=>{
   if(modalType==='cycle')data.cycles.push(obj);
   else if(modalType==='note')data.notes.push({...obj,date:today()});
   else if(modalType==='journal')data.journal.push(obj);
-  else if(modalType==='task')data.tasks.push({...obj,done:false});
+  else if(modalType==='task')data.tasks.push({...obj,done:false,doneDates:[]});
   else if(modalType==='shopping')data.shopping.push({...obj,done:false});
   else {
     const destination={
@@ -797,7 +854,23 @@ document.addEventListener('change',e=>{
 
   if(e.target.dataset.task){
     let t=data.tasks.find(x=>x.id===e.target.dataset.task);
-    if(t)t.done=e.target.checked;
+
+    if(t){
+      if(t.repeatDaily){
+        const date=e.target.dataset.taskDate||today();
+        t.doneDates=Array.isArray(t.doneDates)?t.doneDates:[];
+
+        if(e.target.checked){
+          t.doneDates=[...new Set([...t.doneDates,date])];
+        }else{
+          t.doneDates=t.doneDates.filter(d=>d!==date);
+        }
+      }else{
+        // Keep older non-repeating tasks compatible with their original done flag.
+        t.done=e.target.checked;
+      }
+    }
+
     save();
   }
 
@@ -932,9 +1005,11 @@ async function setupFirebase(){
 async function authAction(a){
   if(!firebaseFns||!auth){
     const message=$('#auth-message');
+
     if(message){
       message.textContent='Firebase is not ready. '+(firebaseSetupError||'The connection is still initializing. Reload the page and try again.');
     }
+
     return;
   }
 
