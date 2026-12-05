@@ -1,4 +1,5 @@
 
+
 import { firebaseConfig } from './firebase-config.js';
 
 const $ = s => document.querySelector(s);
@@ -149,7 +150,7 @@ function entry(icon,title,detail,meta=''){
 }
 
 function sortable(list,item,content,group=''){
-  return `<div class="sortable-item" data-sort-list="${list}" data-sort-id="${esc(item.id)}" data-sort-group="${esc(group)}"><span class="drag-grip" title="Press and hold to move" aria-label="Press and hold to move">⠿</span><div class="sortable-content">${content}</div></div>`;
+  return `<div class="sortable-item" data-sort-list="${list}" data-sort-id="${esc(item.id)}" data-sort-group="${esc(group)}"><span class="drag-grip" style="touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none" title="Press and hold to move" aria-label="Press and hold to move">⠿</span><div class="sortable-content">${content}</div></div>`;
 }
 
 /* TODAY */
@@ -872,7 +873,11 @@ function clearSortDrag(){
 
 document.addEventListener('pointerdown',e=>{
   const grip=e.target.closest('.drag-grip');
-  if(!grip||e.button!==0)return;
+  if(!grip)return;
+
+  // Stop iPad Safari from selecting nearby text instead of starting a drag.
+  e.preventDefault();
+
   const item=grip.closest('.sortable-item');
   if(!item)return;
 
@@ -883,8 +888,8 @@ document.addEventListener('pointerdown',e=>{
   sortHoldTimer=setTimeout(()=>{
     sortDragging=item;
     item.classList.add('dragging');
-  },450);
-});
+  },350);
+},{passive:false});
 
 document.addEventListener('pointermove',e=>{
   if(sortPointerId!==e.pointerId)return;
