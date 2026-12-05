@@ -1,4 +1,4 @@
-const CACHE = 'lunalife-v9';
+const CACHE = 'lunalife-v10';
 const BASE = new URL('./', self.location.href);
 
 const CORE = [
