@@ -208,3 +208,68 @@ dialog::backdrop{background:#08040dbb;backdrop-filter:blur(5px)}
   accent-color: #a77aff;
   flex: 0 0 20px !important;
 }
+
+
+/* PRESS-AND-HOLD REORDERING */
+.sortable-item{
+  display:flex;
+  align-items:stretch;
+  gap:7px;
+  position:relative;
+  min-width:0;
+  border-radius:10px;
+}
+
+.sortable-content{
+  flex:1;
+  min-width:0;
+}
+
+.drag-grip{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex:0 0 27px;
+  color:#a98bc9;
+  font-size:23px;
+  opacity:.72;
+  cursor:grab;
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+  border-radius:8px;
+}
+
+.drag-grip:active{
+  color:#e5a5ff;
+  opacity:1;
+}
+
+.sortable-item.dragging{
+  opacity:.48;
+  outline:1px dashed #c49aff;
+  background:#9b70ce18;
+}
+
+.sortable-item.drop-before:before,
+.sortable-item.drop-after:after{
+  content:"";
+  position:absolute;
+  left:0;
+  right:0;
+  height:3px;
+  border-radius:4px;
+  background:#e5a5ff;
+  box-shadow:0 0 10px #c58bff;
+  z-index:3;
+}
+
+.sortable-item.drop-before:before{top:-2px}
+.sortable-item.drop-after:after{bottom:-2px}
+
+@media(max-width:650px){
+  .drag-grip{
+    flex-basis:24px;
+    font-size:22px;
+  }
+}
