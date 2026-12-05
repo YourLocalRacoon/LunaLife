@@ -273,3 +273,30 @@ dialog::backdrop{background:#08040dbb;backdrop-filter:blur(5px)}
     font-size:22px;
   }
 }
+
+
+/* IPAD AND TOUCHSCREEN DRAG FIX */
+.drag-grip,
+.drag-grip *,
+.sortable-item.dragging,
+.sortable-item.dragging *{
+  -webkit-user-select:none !important;
+  user-select:none !important;
+  -webkit-touch-callout:none !important;
+}
+
+.drag-grip{
+  touch-action:none !important;
+  -webkit-user-drag:none;
+  cursor:grab;
+}
+
+.sortable-item{
+  -webkit-user-select:none;
+  user-select:none;
+}
+
+.sortable-content{
+  -webkit-user-select:text;
+  user-select:text;
+}
