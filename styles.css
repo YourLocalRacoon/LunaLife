@@ -162,3 +162,49 @@ dialog::backdrop{background:#08040dbb;backdrop-filter:blur(5px)}
   min-height:44px;
 }
 .mobile-more-menu button:hover,.mobile-more-menu button.active{background:#7547a844}
+
+
+/* LUNALIFE — DAILY REPEAT & TASK CHECKBOX FIX */
+
+.field .checkbox-field {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 12px !important;
+  width: 100%;
+  padding: 13px 15px;
+  margin: 8px 0;
+  border: 1px solid #67488b;
+  border-radius: 12px;
+  background: #ffffff0a;
+  color: #f5efff !important;
+  font-size: 13px !important;
+  cursor: pointer;
+}
+
+.field .checkbox-field input[type="checkbox"] {
+  appearance: auto !important;
+  -webkit-appearance: checkbox !important;
+  display: inline-block !important;
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  accent-color: #a77aff;
+  flex: 0 0 20px !important;
+}
+
+.list-row input[type="checkbox"] {
+  appearance: auto !important;
+  -webkit-appearance: checkbox !important;
+  display: inline-block !important;
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  accent-color: #a77aff;
+  flex: 0 0 20px !important;
+}
