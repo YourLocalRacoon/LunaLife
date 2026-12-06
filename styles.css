@@ -337,3 +337,20 @@ dialog::backdrop{background:#08040dbb;backdrop-filter:blur(5px)}
 .task-actions button:active {
   transform: scale(.96);
 }
+
+/* TASK BUTTONS */
+button[data-task-edit],
+button[data-task-remove] {
+  display: inline-flex !important;
+  padding: 8px 14px !important;
+  margin: 5px 3px !important;
+  border: 1px solid #a77aff !important;
+  border-radius: 10px !important;
+  background: #382052 !important;
+  color: #f5efff !important;
+  font-weight: bold !important;
+}
+
+button[data-task-remove] {
+  border-color: #d879b5 !important;
+}
