@@ -1,7 +1,3 @@
-
-
-
-
 import { firebaseConfig } from './firebase-config.js';
 
 const $ = s => document.querySelector(s);
@@ -155,6 +151,13 @@ function sortable(list,item,content,group=''){
   return `<div class="sortable-item" data-sort-list="${list}" data-sort-id="${esc(item.id)}" data-sort-group="${esc(group)}"><span class="drag-grip" style="touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none" title="Press and hold to move" aria-label="Press and hold to move">⠿</span><div class="sortable-content">${content}</div></div>`;
 }
 
+function eventControls(id){
+  return `<div class="event-controls" style="display:flex;gap:7px;flex-wrap:wrap;margin-top:9px">
+    <button type="button" class="btn ghost" data-event-edit="${esc(id)}" style="padding:5px 10px;font-size:12px">Edit</button>
+    <button type="button" class="btn ghost" data-event-remove="${esc(id)}" style="padding:5px 10px;font-size:12px">Remove</button>
+  </div>`;
+}
+
 /* TODAY */
 
 function home(){
@@ -207,10 +210,25 @@ function home(){
             <div class="daytime">${esc(x.time||'Anytime')}</div>
             <div class="dayevent">
               <b>${esc(x.title)}</b>
-              <small class="muted">${esc(x.category||'Personal')} ${x.notes?'· '+esc(x.notes):''}</small>
+              <small class="muted">${esc(x.category||'Personal')}</small>
+              ${x.notes?`<div class="event-notes" style="margin-top:7px;padding:9px 11px;border-left:2px solid #a77aff;background:rgba(167,122,255,.09);border-radius:0 9px 9px 0;white-space:pre-wrap">${esc(x.notes)}</div>`:''}
+              ${eventControls(x.id)}
             </div>
           </div>`,x.occurrenceDate)).join('')
         : empty('Your day is open sky. Add an event when you need one.')
+    )}
+    ${card('Today’s to-dos',
+      todaysTasks.length
+        ? todaysTasks.map(t=>{
+            const checked=taskDoneOn(t,today());
+            return sortable('tasks',t,`<label class="list-row today-task-row">
+              <input type="checkbox" data-task="${t.id}" data-task-date="${today()}" ${checked?'checked':''}>
+              <span class="grow"><b style="${checked?'text-decoration:line-through;opacity:.55':''}">${esc(t.title)}</b>
+                <small class="muted">${t.repeatDaily?'Every day':'Today'}</small>
+              </span>
+            </label>`);
+          }).join('')
+        : empty('No to-dos for today. Add one in Lists & Notes.')
     )}
     <div class="grid" style="gap:16px">
       ${card('Quick add',`<div class="quick-grid">
@@ -259,12 +277,13 @@ function schedule(){
   )+
   card('Upcoming plans · next 30 days',
     occurrences.length
-      ? occurrences.map(x=>sortable('events',x,entry(
-          '▦',
-          x.title,
-          `${pretty(x.occurrenceDate)} · ${x.time||'Anytime'} · ${x.category||'Personal'}${x.repeatDaily?' · Repeats daily':''}`,
-          x.occurrenceDate===today()?'Today':''
-        ),x.occurrenceDate)).join('')
+      ? occurrences.map(x=>sortable('events',x,`<div class="schedule-event">
+          <div class="eyebrow">${esc(pretty(x.occurrenceDate))}${x.occurrenceDate===today()?' · Today':''}</div>
+          <b>${esc(x.title)}</b>
+          <div class="muted">${esc(x.time||'Anytime')} · ${esc(x.category||'Personal')}${x.repeatDaily?' · Repeats daily':''}</div>
+          ${x.notes?`<div class="event-notes" style="margin-top:7px;padding:9px 11px;border-left:2px solid #a77aff;background:rgba(167,122,255,.09);border-radius:0 9px 9px 0;white-space:pre-wrap">${esc(x.notes)}</div>`:''}
+          ${eventControls(x.id)}
+        </div>`,x.occurrenceDate)).join('')
       : empty()
   );
 }
@@ -636,7 +655,6 @@ function render(){
 }
 
 /* ENTRY FORMS */
-
 const fields={
   event:[
     ['title','Event name','text',1],
@@ -709,15 +727,17 @@ const fields={
 };
 
 let modalType='';
+let editingEventId=null;
 
-function showModal(type){
+function showModal(type,existing=null){
   modalType=type;
+  if(type==='event')editingEventId=existing?.id||null;
   let fs=fields[type];
 
   if(!fs)return;
 
   $('#modal-title').textContent=({
-    event:'Plan an event',
+    event:existing?'Edit event':'Plan an event',
     food:'Log food',
     cycle:'Log period',
     mood:'Mood check-in',
@@ -733,13 +753,14 @@ function showModal(type){
   })[type]||'Add entry';
 
   $('#modal-body').innerHTML=fs.map(([key,label,kind,opts])=>{
+    const value=existing?.[key]??(kind==='date'&&(key==='date'||key==='start')?today():'');
     let html=kind==='select'
-      ? `<select name="${key}">${opts.map(o=>`<option>${esc(o)}</option>`).join('')}</select>`
+      ? `<select name="${key}">${opts.map(o=>`<option value="${esc(o)}" ${String(value)===String(o)?'selected':''}>${esc(o)}</option>`).join('')}</select>`
       : kind==='textarea'
-        ? `<textarea name="${key}" placeholder="${esc(label)}"></textarea>`
+        ? `<textarea name="${key}" placeholder="${esc(label)}">${esc(value)}</textarea>`
         : kind==='checkbox'
-          ? `<label class="checkbox-field"><input name="${key}" type="checkbox" value="true"> ${esc(label)}</label>`
-          : `<input name="${key}" type="${kind}" ${opts===1?'required':''} ${kind==='date'&&key==='date'?'value="'+today()+'"':''} ${kind==='date'&&key==='start'?'value="'+today()+'"':''}>`;
+          ? `<label class="checkbox-field"><input name="${key}" type="checkbox" value="true" ${value?'checked':''}> ${esc(label)}</label>`
+          : `<input name="${key}" type="${kind}" ${opts===1?'required':''} value="${esc(value)}">`;
 
     return kind==='checkbox'
       ? `<div class="field">${html}</div>`
@@ -767,26 +788,33 @@ $('#modal-form').addEventListener('submit',e=>{
     if(obj[k]!==undefined)obj[k]=Number(obj[k])||0;
   });
 
-  obj.id=uid();
+  if(modalType==='event'&&editingEventId){
+    const existing=data.events.find(item=>String(item.id)===String(editingEventId));
+    if(existing){
+      Object.assign(existing,obj,{id:existing.id});
+    }
+    editingEventId=null;
+  }else{
+    obj.id=uid();
+    if(modalType==='cycle')data.cycles.push(obj);
+    else if(modalType==='note')data.notes.push({...obj,date:today()});
+    else if(modalType==='journal')data.journal.push(obj);
+    else if(modalType==='task')data.tasks.push({...obj,done:false,doneDates:[]});
+    else if(modalType==='shopping')data.shopping.push({...obj,done:false});
+    else {
+      const destination={
+        event:'events',
+        food:'foods',
+        mood:'moods',
+        sleep:'sleep',
+        exercise:'exercise',
+        med:'meds',
+        habit:'habits',
+        expense:'expenses'
+      }[modalType];
 
-  if(modalType==='cycle')data.cycles.push(obj);
-  else if(modalType==='note')data.notes.push({...obj,date:today()});
-  else if(modalType==='journal')data.journal.push(obj);
-  else if(modalType==='task')data.tasks.push({...obj,done:false,doneDates:[]});
-  else if(modalType==='shopping')data.shopping.push({...obj,done:false});
-  else {
-    const destination={
-      event:'events',
-      food:'foods',
-      mood:'moods',
-      sleep:'sleep',
-      exercise:'exercise',
-      med:'meds',
-      habit:'habits',
-      expense:'expenses'
-    }[modalType];
-
-    if(destination)data[destination].push(obj);
+      if(destination)data[destination].push(obj);
+    }
   }
 
   $('#modal').close();
@@ -956,6 +984,32 @@ function finishSortDrag(e){
 
 document.addEventListener('pointerup',finishSortDrag);
 document.addEventListener('pointercancel',clearSortDrag);
+
+/* SCHEDULE EVENT EDIT AND REMOVE */
+
+document.addEventListener('click',e=>{
+  const editButton=e.target.closest('[data-event-edit]');
+  const removeButton=e.target.closest('[data-event-remove]');
+
+  if(editButton){
+    e.preventDefault();
+    e.stopPropagation();
+    const event=data.events.find(item=>String(item.id)===String(editButton.dataset.eventEdit));
+    if(event)showModal('event',event);
+    return;
+  }
+
+  if(removeButton){
+    e.preventDefault();
+    e.stopPropagation();
+    const id=removeButton.dataset.eventRemove;
+    const event=data.events.find(item=>String(item.id)===String(id));
+    if(event&&confirm(`Remove "${event.title}"${event.repeatDaily?' and all of its daily repeats':''}?`)){
+      data.events=data.events.filter(item=>String(item.id)!==String(id));
+      save();
+    }
+  }
+});
 
 /* TASK EDIT AND REMOVE */
 
