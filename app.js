@@ -1,5 +1,7 @@
 
 
+
+
 import { firebaseConfig } from './firebase-config.js';
 
 const $ = s => document.querySelector(s);
@@ -437,6 +439,10 @@ function lists(){
               <div class="grow">
                 <b style="${checked?'text-decoration:line-through;opacity:.55':''}">${esc(t.title)}</b>
                 <div class="muted" style="font-size:10px">${esc(t.date||'No date')}${t.repeatDaily?' · Every day':''}</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+                <button type="button" class="btn ghost" style="padding:5px 10px;font-size:12px" data-task-edit="${t.id}">Edit</button>
+                <button type="button" class="btn ghost" style="padding:5px 10px;font-size:12px" data-task-remove="${t.id}">Remove</button>
               </div>
             </div>`);
           }).join('')
@@ -950,6 +956,37 @@ function finishSortDrag(e){
 
 document.addEventListener('pointerup',finishSortDrag);
 document.addEventListener('pointercancel',clearSortDrag);
+
+/* TASK EDIT AND REMOVE */
+
+document.addEventListener('click',e=>{
+  const editButton=e.target.closest('[data-task-edit]');
+  const removeButton=e.target.closest('[data-task-remove]');
+
+  if(editButton){
+    e.preventDefault();
+    e.stopPropagation();
+    const task=data.tasks.find(t=>String(t.id)===String(editButton.dataset.taskEdit));
+    if(!task)return;
+    const updated=prompt('Edit task name:',task.title||'');
+    if(updated!==null&&updated.trim()){
+      task.title=updated.trim();
+      save();
+    }
+    return;
+  }
+
+  if(removeButton){
+    e.preventDefault();
+    e.stopPropagation();
+    const id=removeButton.dataset.taskRemove;
+    const task=data.tasks.find(t=>String(t.id)===String(id));
+    if(task&&confirm('Remove this task from your to-do list?')){
+      data.tasks=data.tasks.filter(t=>String(t.id)!==String(id));
+      save();
+    }
+  }
+});
 
 /* CHECKBOXES */
 
