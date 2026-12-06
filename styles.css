@@ -300,3 +300,40 @@ dialog::backdrop{background:#08040dbb;backdrop-filter:blur(5px)}
   -webkit-user-select:text;
   user-select:text;
 }
+
+/* LUNALIFE TASK EDIT AND REMOVE BUTTONS */
+
+.task-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.task-actions button {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 7px 13px !important;
+  border: 1px solid #8061a3 !important;
+  border-radius: 10px !important;
+  background: linear-gradient(135deg, #382052, #241437) !important;
+  color: #e5caff !important;
+  font-size: 12px !important;
+  font-weight: 700;
+  box-shadow: 0 3px 12px #0003;
+}
+
+.task-actions button[data-task-edit] {
+  border-color: #a77aff !important;
+}
+
+.task-actions button[data-task-remove] {
+  border-color: #a85d91 !important;
+  color: #ffc5e8 !important;
+}
+
+.task-actions button:active {
+  transform: scale(.96);
+}
